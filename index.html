@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Travel Through the Primes</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@300;400&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="canvas-root" aria-label="Interactive 3D prime number spiral"></div>
+    <div id="label-layer" aria-hidden="true"></div>
+
+    <!-- Minimalist Floating Search & Icon Controls -->
+    <header class="top-bar">
+      <form id="search-form" class="search-box" autocomplete="off">
+        <svg class="search-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="11" cy="11" r="7" />
+          <line x1="20" y1="20" x2="16.65" y2="16.65" />
+        </svg>
+        <input
+          id="prime-search"
+          type="text"
+          placeholder="Search any prime..."
+          aria-label="Search any prime number and zoom in"
+        />
+        <button type="submit" title="Zoom to prime" aria-label="Zoom to prime">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="5" y1="12" x2="19" y2="12" />
+            <polyline points="12 5 19 12 12 19" />
+          </svg>
+        </button>
+      </form>
+
+      <div class="top-actions">
+        <button id="btn-layers" class="pill-btn icon-only" title="Visual layers" aria-label="Visual layers">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M12 3L2 8l10 5 10-5-10-5z" />
+            <path d="M2 13l10 5 10-5" />
+            <path d="M2 18l10 5 10-5" />
+          </svg>
+        </button>
+
+        <button id="btn-audio" class="pill-btn icon-only active" title="Toggle ambient audio (M)" aria-label="Toggle audio">
+          <svg id="icon-muted" class="hidden" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M11 5L6 9H2v6h4l5 4V5z" />
+            <line x1="22" y1="9" x2="16" y2="15" />
+            <line x1="16" y1="9" x2="22" y2="15" />
+          </svg>
+          <svg id="icon-sound" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M11 5L6 9H2v6h4l5 4V5z" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Minimal Bottom-Left Travel Button & Scale Telemetry -->
+    <div class="bottom-left-dock">
+      <button id="btn-travel" class="travel-btn" title="Cinematic travel through the primes (Space)">
+        <svg id="icon-travel-play" viewBox="0 0 24 24" width="12" height="12" fill="currentColor">
+          <polygon points="6,4 20,12 6,20" />
+        </svg>
+        <svg id="icon-travel-stop" class="hidden" viewBox="0 0 24 24" width="11" height="11" fill="currentColor">
+          <rect x="5" y="5" width="14" height="14" rx="2" />
+        </svg>
+        <span id="travel-label">Travel</span>
+      </button>
+
+      <aside class="telemetry-rail" aria-label="Current spiral telemetry">
+        <span id="hud-scale" class="telemetry-value mono">2 &rarr; &infin;</span>
+        <span class="telemetry-sep">&middot;</span>
+        <span id="hud-zoom" class="telemetry-value mono">1.0&times;</span>
+      </aside>
+    </div>
+
+    <!-- Floating label tracking the luminous traveler point (visible only during Travel) -->
+    <div id="traveler-tag" class="traveler-tag hidden" aria-hidden="true"></div>
+
+    <!-- Minimal Floating Zoom Controls (Bottom-Right) -->
+    <div class="zoom-controls" aria-label="Zoom controls">
+      <button id="btn-zoom-in" class="zoom-btn" title="Zoom in (+)">+</button>
+      <button id="btn-zoom-out" class="zoom-btn" title="Zoom out (-)">&minus;</button>
+      <button id="btn-zoom-reset" class="zoom-btn" title="Reset view (H)">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="12" cy="12" r="9" />
+          <circle cx="12" cy="12" r="2.2" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Prime Inspector Card (Right Side, only on click/search) -->
+    <aside id="inspector-card" class="glass-panel inspector-card hidden" aria-live="polite">
+      <div class="panel-header">
+        <div>
+          <span id="insp-badge" class="badge">PRIME</span>
+          <h2 id="insp-value" class="insp-value">2</h2>
+        </div>
+        <button id="insp-close" class="close-btn" aria-label="Close inspector">&times;</button>
+      </div>
+      <div id="insp-subtitle" class="insp-subtitle">The only even prime</div>
+      <div class="insp-grid">
+        <div class="insp-stat">
+          <span id="insp-label-1" class="stat-label">Prime Index &pi;(p)</span>
+          <span id="insp-index" class="stat-val mono">#1</span>
+        </div>
+        <div class="insp-stat">
+          <span id="insp-label-2" class="stat-label">Residue (p mod 30)</span>
+          <span id="insp-mod30" class="stat-val mono">2</span>
+        </div>
+        <div class="insp-stat">
+          <span id="insp-label-3" class="stat-label">Gap to Next</span>
+          <span id="insp-gap-next" class="stat-val mono">+1 (to 3)</span>
+        </div>
+        <div class="insp-stat">
+          <span id="insp-label-4" class="stat-label">Decimal Digits</span>
+          <span id="insp-digits" class="stat-val mono">1</span>
+        </div>
+      </div>
+      <div id="insp-tags" class="tag-row"></div>
+      <p id="insp-note" class="insp-note"></p>
+      <div class="insp-actions">
+        <button id="insp-prev" class="mini-btn">&larr; Prev Prime</button>
+        <button id="insp-next" class="mini-btn">Next Prime &rarr;</button>
+      </div>
+    </aside>
+
+    <!-- Layers & Visual Settings Popover -->
+    <aside id="layers-panel" class="glass-panel layers-panel hidden">
+      <div class="panel-header">
+        <h3 class="panel-title">Visual Layers</h3>
+        <button id="layers-close" class="close-btn" aria-label="Close layers">&times;</button>
+      </div>
+      <label class="toggle-row">
+        <span>Spiral &amp; Prime-Gap Arches</span>
+        <input type="checkbox" id="toggle-arches" checked />
+      </label>
+      <label class="toggle-row">
+        <span>Prime Numeric Labels</span>
+        <input type="checkbox" id="toggle-labels" checked />
+      </label>
+      <label class="toggle-row">
+        <span>p mod 30 Central Core</span>
+        <input type="checkbox" id="toggle-helix" checked />
+      </label>
+      <label class="toggle-row">
+        <span>Record Prime Sculptures</span>
+        <input type="checkbox" id="toggle-records" checked />
+      </label>
+      <label class="toggle-row">
+        <span>Outer Spiral Vortex</span>
+        <input type="checkbox" id="toggle-vortex" checked />
+      </label>
+      <button id="btn-reset-view" class="mini-btn full-width">Reset View</button>
+    </aside>
+
+    <!-- Subtle Search / Info Toast -->
+    <div id="toast" class="toast hidden" role="status"></div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
