@@ -24,22 +24,36 @@ interface FlightAnim {
 export const HORIZON_RADIUS = 585;
 export const HORIZON_PHI = 0.25;
 export const MIN_ZOOM_RADIUS = 2.4;
-export const MAX_ZOOM_RADIUS = 960;
+export const MAX_ZOOM_RADIUS = 1650;
+
+/**
+ * Computes responsive Infinite Horizon camera distance so portrait mobile screens
+ * frame the full Prime Spiral and outer Mersenne sculptures edge-to-edge.
+ */
+export function getHorizonRadiusForAspect(aspect: number): number {
+  if (aspect >= 1.0) return HORIZON_RADIUS;
+  return Math.min(1120, HORIZON_RADIUS / Math.max(0.54, aspect * 1.06));
+}
+
+export function getResponsiveFov(aspect: number): number {
+  if (aspect >= 1.0) return 48;
+  return THREE.MathUtils.clamp(48 / Math.pow(Math.max(0.45, aspect), 0.22), 48, 60);
+}
 
 /**
  * Open-world 3D Prime Spiral Explorer Camera:
- * - Starts directly on the full Infinite Horizon spiral overhead view
- * - Mouse wheel zooms directly into whichever point on the spiral your cursor points at
- * - Left-drag orbits freely into 3D perspective; Right-drag / Shift+drag / WASD pans across any arm
- * - Double-click dives into any spot on the spiral
- * - `flyTo()` performs a smooth, cinematic arcing zoom-in straight to any searched prime!
+ * - Starts directly on the full Infinite Horizon spiral (responsive for portrait & landscape)
+ * - Mouse wheel & 2-finger pinch zoom directly into whichever part of the spiral you point at
+ * - 1-finger drag / left-drag orbits freely; 2-finger drag / right-drag / WASD pans across any arm
+ * - Double-click / double-tap dives smoothly into any spot on the spiral
  */
 export class CameraRig {
   public readonly target = new THREE.Vector3(0, 0, 0);
   public readonly targetGoal = new THREE.Vector3(0, 0, 0);
 
-  public radius = HORIZON_RADIUS;
-  public radiusGoal = HORIZON_RADIUS;
+  public horizonRadius: number;
+  public radius: number;
+  public radiusGoal: number;
 
   public theta = 0.0;
   public thetaGoal = 0.0;
@@ -59,6 +73,20 @@ export class CameraRig {
   private readonly tmpRight = new THREE.Vector3();
   private readonly upVec = new THREE.Vector3(0, 1, 0);
 
+  constructor(initialAspect = 1.6) {
+    this.horizonRadius = getHorizonRadiusForAspect(initialAspect);
+    this.radius = this.horizonRadius;
+    this.radiusGoal = this.horizonRadius;
+  }
+
+  public updateAspect(aspect: number): void {
+    const wasAtHorizon = Math.abs(this.radiusGoal - this.horizonRadius) < 40 && this.targetGoal.length() < 15;
+    this.horizonRadius = getHorizonRadiusForAspect(aspect);
+    if (wasAtHorizon && !this.flight) {
+      this.radiusGoal = this.horizonRadius;
+    }
+  }
+
   public cancelFlight(): void {
     this.flight = null;
   }
@@ -75,7 +103,6 @@ export class CameraRig {
     this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
     const hit = this.raycaster.ray.intersectPlane(this.spiralPlane, out);
     if (!hit) return false;
-    // Clamp wildly grazing horizon intersections to a sane radius
     const r = Math.hypot(out.x, out.z);
     if (r > 760) {
       out.x = (out.x / r) * 760;
@@ -91,26 +118,54 @@ export class CameraRig {
     this.cancelFlight();
     const clampedDelta = THREE.MathUtils.clamp(deltaY, -180, 180);
     const zoomFactor = Math.exp(clampedDelta * 0.00145);
+    this.applyTargetedZoomFactor(ndcX, ndcY, zoomFactor, camera);
+  }
+
+  /**
+   * Simultaneous 2-finger pinch-zoom toward midpoint + 2-finger pan for smooth mobile exploration.
+   */
+  public pinchZoomAndPan(
+    midNdcX: number,
+    midNdcY: number,
+    zoomFactor: number,
+    panDx: number,
+    panDy: number,
+    viewportHeight: number,
+    camera: THREE.PerspectiveCamera
+  ): void {
+    this.cancelFlight();
+    const clampedFactor = THREE.MathUtils.clamp(zoomFactor, 0.72, 1.38);
+    if (Math.abs(clampedFactor - 1.0) > 0.001) {
+      this.applyTargetedZoomFactor(midNdcX, midNdcY, clampedFactor, camera);
+    }
+    if (Math.abs(panDx) > 0.1 || Math.abs(panDy) > 0.1) {
+      this.panByScreenDelta(panDx, panDy, viewportHeight, camera);
+    }
+  }
+
+  private applyTargetedZoomFactor(
+    ndcX: number,
+    ndcY: number,
+    zoomFactor: number,
+    camera: THREE.PerspectiveCamera
+  ): void {
     const oldRadius = this.radiusGoal;
     const newRadius = THREE.MathUtils.clamp(oldRadius * zoomFactor, MIN_ZOOM_RADIUS, MAX_ZOOM_RADIUS);
     this.radiusGoal = newRadius;
 
-    // When zooming IN, pull the focal point smoothly toward the exact point on the spiral under the cursor
-    if (clampedDelta < 0 && this.raycastSpiralPlane(ndcX, ndcY, camera, this.hitPoint)) {
-      const pull = THREE.MathUtils.clamp(1.0 - newRadius / oldRadius, 0.04, 0.42);
+    if (zoomFactor < 1.0 && this.raycastSpiralPlane(ndcX, ndcY, camera, this.hitPoint)) {
+      const pull = THREE.MathUtils.clamp(1.0 - newRadius / oldRadius, 0.03, 0.42);
       this.targetGoal.lerp(this.hitPoint, pull);
-      // Gradually relax y toward spiral plane when exploring freely
       this.targetGoal.y *= 0.92;
 
-      // Gently introduce 3D perspective tilt as user dives close to primes if they were straight overhead
       if (newRadius < 55 && this.phiGoal < 0.72) {
-        const tiltBoost = (1 - newRadius / 55) * 0.08;
+        const tiltBoost = (1 - newRadius / 55) * 0.07;
         this.phiGoal = Math.min(0.88, this.phiGoal + tiltBoost);
       }
-    } else if (clampedDelta > 0) {
-      // As user zooms far back out toward Infinite Horizon, gently drift back toward centered panoramic framing
-      if (newRadius > 320) {
-        const homePull = THREE.MathUtils.clamp((newRadius - 320) / 360, 0, 1) * 0.14;
+    } else if (zoomFactor > 1.0) {
+      const pullStart = this.horizonRadius * 0.58;
+      if (newRadius > pullStart) {
+        const homePull = THREE.MathUtils.clamp((newRadius - pullStart) / (this.horizonRadius * 0.65), 0, 1) * 0.14;
         this.targetGoal.lerp(new THREE.Vector3(0, 0, 0), homePull);
         this.phiGoal = THREE.MathUtils.lerp(this.phiGoal, HORIZON_PHI, homePull * 0.8);
       }
@@ -118,7 +173,7 @@ export class CameraRig {
   }
 
   /**
-   * Center-based zoom (for pinch gestures, +/- buttons, or keyboard).
+   * Center-based zoom (for +/- buttons or keyboard).
    */
   public zoomByFactor(factor: number): void {
     this.cancelFlight();
@@ -139,7 +194,6 @@ export class CameraRig {
    */
   public panByScreenDelta(dxPx: number, dyPx: number, viewportHeight: number, camera: THREE.PerspectiveCamera): void {
     this.cancelFlight();
-    // Forward direction projected onto XZ plane
     camera.getWorldDirection(this.tmpForward);
     this.tmpForward.y = 0;
     if (this.tmpForward.lengthSq() < 1e-5) {
@@ -152,7 +206,6 @@ export class CameraRig {
     this.targetGoal.addScaledVector(this.tmpRight, -dxPx * worldPerPx);
     this.targetGoal.addScaledVector(this.tmpForward, dyPx * worldPerPx);
 
-    // Keep target within outer spiral boundary
     const r = Math.hypot(this.targetGoal.x, this.targetGoal.z);
     if (r > 760) {
       this.targetGoal.x = (this.targetGoal.x / r) * 760;
@@ -161,7 +214,7 @@ export class CameraRig {
   }
 
   /**
-   * Double-click dive into any point on the spiral.
+   * Double-click / double-tap dive into any point on the spiral.
    */
   public diveToCursor(ndcX: number, ndcY: number, camera: THREE.PerspectiveCamera): void {
     if (!this.raycastSpiralPlane(ndcX, ndcY, camera, this.hitPoint)) return;
@@ -171,7 +224,7 @@ export class CameraRig {
   }
 
   /**
-   * Smooth cinematic flight straight to any prime node, milestone sculpture, or coordinate!
+   * Smooth cinematic flight straight to any prime node, milestone sculpture, or coordinate.
    */
   public flyTo(
     destTarget: THREE.Vector3,
@@ -180,7 +233,6 @@ export class CameraRig {
     destTheta?: number,
     duration = 1.45
   ): void {
-    // Choose a flattering camera azimuth facing outward from the spiral center if not specified
     let targetTheta = destTheta;
     if (targetTheta === undefined) {
       const radialLen = Math.hypot(destTarget.x, destTarget.z);
@@ -191,7 +243,6 @@ export class CameraRig {
       }
     }
 
-    // Shortest angular path for theta
     const deltaTheta = Math.atan2(Math.sin(targetTheta - this.theta), Math.cos(targetTheta - this.theta));
     const finalTheta = this.theta + deltaTheta;
 
@@ -235,7 +286,7 @@ export class CameraRig {
    * Smoothly returns to the opening Infinite Horizon overhead spiral view.
    */
   public resetToInfiniteHorizon(): void {
-    this.flyTo(new THREE.Vector3(0, 0, 0), HORIZON_RADIUS, HORIZON_PHI, 0.0, 1.35);
+    this.flyTo(new THREE.Vector3(0, 0, 0), this.horizonRadius, HORIZON_PHI, 0.0, 1.35);
   }
 
   public update(camera: THREE.PerspectiveCamera, dt: number): void {
@@ -245,11 +296,9 @@ export class CameraRig {
     if (this.flight) {
       const rawU = (this.elapsed - this.flight.startTime) / this.flight.duration;
       const u = THREE.MathUtils.clamp(rawU, 0, 1);
-      // Cubic ease-in-out for silky cinema dive
       const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
 
       this.target.lerpVectors(this.flight.fromTarget, this.flight.toTarget, e);
-      // Logarithmic radius interpolation feels dramatically smoother across 100x zoom ratios!
       const logFrom = Math.log(Math.max(1, this.flight.fromRadius));
       const logTo = Math.log(Math.max(1, this.flight.toRadius));
       const baseRadius = Math.exp(logFrom + (logTo - logFrom) * e);
@@ -258,7 +307,6 @@ export class CameraRig {
       this.phi = this.flight.fromPhi + (this.flight.toPhi - this.flight.fromPhi) * e;
       this.theta = this.flight.fromTheta + (this.flight.toTheta - this.flight.fromTheta) * e;
 
-      // Sync goals so interrupting mid-flight never snaps
       this.targetGoal.copy(this.target);
       this.radiusGoal = this.radius;
       this.phiGoal = this.phi;
@@ -291,10 +339,10 @@ export class CameraRig {
    */
   public getTelemetry(): ExplorerTelemetry {
     const rCenter = Math.hypot(this.target.x, this.target.z);
-    const zoomMult = HORIZON_RADIUS / Math.max(MIN_ZOOM_RADIUS, this.radius);
+    const zoomMult = this.horizonRadius / Math.max(MIN_ZOOM_RADIUS, this.radius);
     const zoomText = zoomMult < 10 ? `${zoomMult.toFixed(1)}×` : `${Math.round(zoomMult).toLocaleString()}×`;
 
-    if (this.radius > 340) {
+    if (this.radius > this.horizonRadius * 0.62) {
       return {
         region: 'Infinite Horizon',
         scaleText: '2 → ∞',
@@ -303,7 +351,6 @@ export class CameraRig {
       };
     }
 
-    // Invert r = 8.6 * exp(0.258 * turn) to report approximate prime scale at current focal radius
     const turn = Math.max(0, Math.log(Math.max(8.6, rCenter) / 8.6) / 0.258);
 
     if (rCenter < 8.5) {

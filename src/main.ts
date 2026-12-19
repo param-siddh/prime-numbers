@@ -20,13 +20,17 @@ import {
 } from './math/primes';
 import { PlacedMilestone, PlacedPrime, buildPrimeUniverse } from './scene/PrimeUniverse';
 import { PrimeTraveler } from './scene/PrimeTraveler';
-import { CameraRig, HORIZON_RADIUS } from './scene/CameraRig';
+import { CameraRig, getResponsiveFov } from './scene/CameraRig';
 import { LabelOverlay } from './ui/LabelOverlay';
 import { TickTockAudio } from './audio/TickTockAudio';
 
 // ============================================================================
-// 1. INITIALIZE 41,538-PRIME CATALOG + OUTER DECADE PRIMES (2 .. 10^18)
+// 1. DEVICE DETECTION, PRIME CATALOG & MOBILE-SAFE WEBGL PIPELINE
 // ============================================================================
+const isTouchDevice =
+  window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+const isMobileViewport = (): boolean => window.innerWidth <= 768 || isTouchDevice;
+
 const baseCatalog = buildPrimeCatalog(500000);
 const outerDecadePrimes = buildOuterDecadePrimes();
 const catalog = [...baseCatalog, ...outerDecadePrimes];
@@ -39,22 +43,29 @@ const labelRoot = document.getElementById('label-layer')!;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x000000);
 
-const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 3200);
+const initW = window.innerWidth;
+const initH = window.innerHeight;
+const initAspect = initW / Math.max(1, initH);
+
+const camera = new THREE.PerspectiveCamera(getResponsiveFov(initAspect), initAspect, 0.1, 3600);
+
+const getTargetPixelRatio = (): number => Math.min(window.devicePixelRatio || 1, isMobileViewport() ? 1.5 : 2);
 
 const renderer = new THREE.WebGLRenderer({
-  antialias: true,
+  antialias: !isTouchDevice,
   powerPreference: 'high-performance'
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(getTargetPixelRatio());
+renderer.setSize(initW, initH);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 canvasRoot.appendChild(renderer.domElement);
 
+const bloomScale = isMobileViewport() ? 0.5 : 1.0;
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  new THREE.Vector2(Math.max(1, Math.floor(initW * bloomScale)), Math.max(1, Math.floor(initH * bloomScale))),
   0.25,
   0.35,
   0.28
@@ -62,15 +73,33 @@ const bloomPass = new UnrealBloomPass(
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
 
+// Graceful WebGL context recovery on mobile Safari / Android Chrome memory pressure
+let contextLost = false;
+renderer.domElement.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  contextLost = true;
+});
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  contextLost = false;
+  handleResize();
+});
+
 const universe = buildPrimeUniverse(catalog);
 scene.add(universe.root);
 
 const traveler = new PrimeTraveler();
 scene.add(traveler.group);
 
-const cameraRig = new CameraRig();
-const labels = new LabelOverlay(labelRoot, 76);
+const cameraRig = new CameraRig(initAspect);
+const labels = new LabelOverlay(labelRoot, isTouchDevice ? 48 : 76);
 const audio = new TickTockAudio();
+
+// Sync shader pixel ratio immediately for mobile
+const initialPr = getTargetPixelRatio();
+traveler.setPixelRatio(initialPr);
+for (const mat of universe.materials) {
+  if (mat.uniforms.uPixelRatio) mat.uniforms.uPixelRatio.value = initialPr;
+}
 
 // ============================================================================
 // 2. DOM REFERENCES & STATE
@@ -128,7 +157,7 @@ function startTravel(): void {
   closeInspector();
   layersPanel.classList.add('hidden');
   audio.resumeIfNeeded();
-  traveler.start(universe, camera.position, cameraRig.target);
+  traveler.start(universe, camera.position, cameraRig.target, cameraRig.horizonRadius);
   syncTravelButton();
 }
 
@@ -216,7 +245,8 @@ function inspectCatalogPrime(idx: number): void {
   universe.highlightRing.scale.setScalar(rec.value < 200 ? 0.85 : 0.55);
   (universe.highlightRing.material as THREE.MeshBasicMaterial).color.set(getPrimeColorHex(rec.value));
 
-  const zoomDist = rec.value < 100 ? 9.5 : rec.value < 5000 ? 7.5 : 6.2;
+  const mobileDistBoost = window.innerWidth <= 768 ? 1.35 : 1.0;
+  const zoomDist = (rec.value < 100 ? 9.5 : rec.value < 5000 ? 7.5 : 6.2) * mobileDistBoost;
   cameraRig.flyTo(pp.position, zoomDist, 0.86);
   audio.playSelectChime(rec.mod30);
 }
@@ -234,7 +264,8 @@ function inspectDynamicBigIntPrime(p: bigint): void {
   universe.highlightRing.scale.setScalar(1.05);
   (universe.highlightRing.material as THREE.MeshBasicMaterial).color.set(getPrimeColorHex(p));
 
-  cameraRig.flyTo(pos, 11.5, 0.86);
+  const dist = window.innerWidth <= 768 ? 15.5 : 11.5;
+  cameraRig.flyTo(pos, dist, 0.86);
   audio.playSelectChime(rec.mod30);
 }
 
@@ -279,7 +310,8 @@ function inspectMilestone(pm: PlacedMilestone): void {
     universe.highlightRing.visible = false;
   }
 
-  const dist = ms.sculpture === 'monolith' ? 105 : ms.sculpture === 'torus' ? 58 : 26;
+  const mobileDistBoost = window.innerWidth <= 768 ? 1.32 : 1.0;
+  const dist = (ms.sculpture === 'monolith' ? 105 : ms.sculpture === 'torus' ? 58 : 26) * mobileDistBoost;
   const phi = ms.sculpture === 'monolith' ? 1.16 : 0.96;
   cameraRig.flyTo(pm.lookTarget, dist, phi);
   audio.playSelectChime(ms.exponent % 30);
@@ -378,17 +410,29 @@ searchForm.addEventListener('submit', (e) => {
 });
 
 // ============================================================================
-// 5. CURSOR-TARGETED ZOOM, FREE ORBIT, PAN, DOUBLE-CLICK & PICKING
+// 5. UNIFIED MULTI-POINTER GESTURE ENGINE (MOUSE + 1-FINGER ORBIT + 2-FINGER PINCH/PAN + DOUBLE-TAP)
 // ============================================================================
+interface TrackedPointer {
+  x: number;
+  y: number;
+  startX: number;
+  startY: number;
+  button: number;
+  pointerType: string;
+}
+
 const canvasEl = renderer.domElement;
-let isDragging = false;
-let dragMode: 'orbit' | 'pan' = 'orbit';
-let dragMoved = false;
-let lastX = 0;
-let lastY = 0;
-let downX = 0;
-let downY = 0;
-let lastPinchDist = 0;
+const activePointers = new Map<number, TrackedPointer>();
+let hadMultiTouch = false;
+let pointerMoved = false;
+let prevPinchDist = 0;
+let prevPinchMidX = 0;
+let prevPinchMidY = 0;
+
+// Clean touch double-tap detection
+let lastTapTime = 0;
+let lastTapX = 0;
+let lastTapY = 0;
 
 canvasEl.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -405,88 +449,164 @@ canvasEl.addEventListener(
   { passive: false }
 );
 
+function syncPinchBaseline(): void {
+  const pts = Array.from(activePointers.values());
+  if (pts.length >= 2) {
+    prevPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    prevPinchMidX = (pts[0].x + pts[1].x) * 0.5;
+    prevPinchMidY = (pts[0].y + pts[1].y) * 0.5;
+  }
+}
+
 canvasEl.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 && e.button !== 2 && e.button !== 1) return;
+  // Ignore non-primary mouse buttons except right/middle pan
+  if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2 && e.button !== 1) return;
+
+  // Dismiss mobile keyboard if user taps the 3D spiral
+  if (document.activeElement === searchInput) {
+    searchInput.blur();
+  }
+
   stopTravel();
-  isDragging = true;
-  dragMoved = false;
-  dragMode = e.button === 2 || e.button === 1 || e.shiftKey ? 'pan' : 'orbit';
-  lastX = downX = e.clientX;
-  lastY = downY = e.clientY;
-  canvasEl.setPointerCapture(e.pointerId);
+  activePointers.set(e.pointerId, {
+    x: e.clientX,
+    y: e.clientY,
+    startX: e.clientX,
+    startY: e.clientY,
+    button: e.button,
+    pointerType: e.pointerType
+  });
+
+  try {
+    canvasEl.setPointerCapture(e.pointerId);
+  } catch {
+    // Ignore capture errors on synthetic events
+  }
+
+  if (activePointers.size === 1) {
+    hadMultiTouch = false;
+    pointerMoved = false;
+  } else if (activePointers.size === 2) {
+    hadMultiTouch = true;
+    pointerMoved = true;
+    syncPinchBaseline();
+  }
 });
 
 canvasEl.addEventListener('pointermove', (e) => {
-  if (!isDragging) return;
-  const dx = e.clientX - lastX;
-  const dy = e.clientY - lastY;
-  lastX = e.clientX;
-  lastY = e.clientY;
-  if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) {
-    dragMoved = true;
+  const tracked = activePointers.get(e.pointerId);
+  if (!tracked) return;
+
+  const dx = e.clientX - tracked.x;
+  const dy = e.clientY - tracked.y;
+  tracked.x = e.clientX;
+  tracked.y = e.clientY;
+
+  if (Math.hypot(e.clientX - tracked.startX, e.clientY - tracked.startY) > (e.pointerType === 'touch' ? 9 : 5)) {
+    pointerMoved = true;
   }
 
-  if (dragMode === 'pan' || e.shiftKey) {
-    cameraRig.panByScreenDelta(dx, dy, window.innerHeight, camera);
-  } else {
-    cameraRig.orbit(-dx * 0.0055, -dy * 0.0045);
+  if (activePointers.size === 1) {
+    // Single-pointer orbit (or right/middle/Shift drag pan on desktop)
+    const isPan = tracked.pointerType === 'mouse' && (tracked.button === 2 || tracked.button === 1 || e.shiftKey);
+    if (isPan) {
+      cameraRig.panByScreenDelta(dx, dy, window.innerHeight, camera);
+    } else {
+      const yawSens = tracked.pointerType === 'touch' ? 0.0068 : 0.0055;
+      const pitchSens = tracked.pointerType === 'touch' ? 0.0056 : 0.0045;
+      cameraRig.orbit(-dx * yawSens, -dy * pitchSens);
+    }
+  } else if (activePointers.size === 2) {
+    // Simultaneous 2-finger pinch-zoom toward midpoint + 2-finger pan!
+    const pts = Array.from(activePointers.values());
+    const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    const midX = (pts[0].x + pts[1].x) * 0.5;
+    const midY = (pts[0].y + pts[1].y) * 0.5;
+
+    if (prevPinchDist > 4) {
+      const rect = canvasEl.getBoundingClientRect();
+      const midNdcX = ((midX - rect.left) / rect.width) * 2 - 1;
+      const midNdcY = -((midY - rect.top) / rect.height) * 2 + 1;
+      const zoomFactor = prevPinchDist / Math.max(4, dist);
+      const panDx = midX - prevPinchMidX;
+      const panDy = midY - prevPinchMidY;
+      cameraRig.pinchZoomAndPan(midNdcX, midNdcY, zoomFactor, panDx, panDy, window.innerHeight, camera);
+    }
+
+    prevPinchDist = dist;
+    prevPinchMidX = midX;
+    prevPinchMidY = midY;
   }
 });
 
-canvasEl.addEventListener('pointerup', (e) => {
-  if (!isDragging) return;
-  isDragging = false;
-  canvasEl.releasePointerCapture(e.pointerId);
-  if (!dragMoved && e.button === 0) {
-    pickObjectAtScreenPoint(e.clientX, e.clientY);
+function handlePointerEnd(e: PointerEvent, cancelled: boolean): void {
+  const tracked = activePointers.get(e.pointerId);
+  if (!tracked) return;
+  activePointers.delete(e.pointerId);
+
+  try {
+    if (canvasEl.hasPointerCapture(e.pointerId)) {
+      canvasEl.releasePointerCapture(e.pointerId);
+    }
+  } catch {
+    // Ignore
   }
-});
+
+  // If 1 finger remains after a 2-finger pinch, reset its baseline so there's zero camera jump!
+  if (activePointers.size === 1) {
+    const remaining = Array.from(activePointers.values())[0];
+    remaining.startX = remaining.x;
+    remaining.startY = remaining.y;
+    return;
+  }
+  if (activePointers.size >= 2) {
+    syncPinchBaseline();
+    return;
+  }
+
+  // All pointers lifted — check for clean tap / click or mobile double-tap dive
+  if (!cancelled && !hadMultiTouch && !pointerMoved && (tracked.pointerType !== 'mouse' || tracked.button === 0)) {
+    const now = performance.now();
+    const isTouchDoubleTap =
+      tracked.pointerType === 'touch' &&
+      now - lastTapTime < 300 &&
+      Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 32;
+
+    if (isTouchDoubleTap) {
+      lastTapTime = 0;
+      const rect = canvasEl.getBoundingClientRect();
+      const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      cameraRig.diveToCursor(ndcX, ndcY, camera);
+    } else {
+      lastTapTime = now;
+      lastTapX = e.clientX;
+      lastTapY = e.clientY;
+      pickObjectAtScreenPoint(e.clientX, e.clientY, tracked.pointerType === 'touch');
+    }
+  }
+}
+
+canvasEl.addEventListener('pointerup', (e) => handlePointerEnd(e, false));
+canvasEl.addEventListener('pointercancel', (e) => handlePointerEnd(e, true));
+canvasEl.addEventListener('lostpointercapture', (e) => handlePointerEnd(e, true));
 
 canvasEl.addEventListener('dblclick', (e) => {
+  if (isTouchDevice) return; // Touch double-tap handled cleanly above
+  stopTravel();
   const rect = canvasEl.getBoundingClientRect();
   const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
   const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
   cameraRig.diveToCursor(ndcX, ndcY, camera);
 });
 
-canvasEl.addEventListener(
-  'touchstart',
-  (e) => {
-    if (e.touches.length === 2) {
-      lastPinchDist = Math.hypot(
-        e.touches[0].clientX - e.touches[1].clientX,
-        e.touches[0].clientY - e.touches[1].clientY
-      );
-    }
-  },
-  { passive: true }
-);
-
-canvasEl.addEventListener(
-  'touchmove',
-  (e) => {
-    if (e.touches.length === 2) {
-      e.preventDefault();
-      const d = Math.hypot(
-        e.touches[0].clientX - e.touches[1].clientX,
-        e.touches[0].clientY - e.touches[1].clientY
-      );
-      if (lastPinchDist > 1) {
-        cameraRig.zoomByFactor(lastPinchDist / Math.max(1, d));
-      }
-      lastPinchDist = d;
-    }
-  },
-  { passive: false }
-);
-
-function pickObjectAtScreenPoint(clientX: number, clientY: number): void {
+function pickObjectAtScreenPoint(clientX: number, clientY: number, isTouch: boolean): void {
   const w = window.innerWidth;
   const h = window.innerHeight;
   const proj = new THREE.Vector3();
 
   let bestMilestone: PlacedMilestone | null = null;
-  let bestMsDist = 36;
+  let bestMsDist = isTouch ? 48 : 36;
   for (const pm of universe.placedMilestones) {
     proj.copy(pm.position).project(camera);
     if (proj.z < -1 || proj.z > 1) continue;
@@ -500,18 +620,19 @@ function pickObjectAtScreenPoint(clientX: number, clientY: number): void {
   }
 
   let bestPrime: { idx: number; pxDist: number; worldDist: number } | null = null;
-  if (cameraRig.radius < 185) {
+  const primePickRadius = isTouch ? 36 : 22;
+  if (cameraRig.radius < 220) {
     const camPos = camera.position;
     for (let i = 0; i < universe.placedPrimes.length; i++) {
       const pp: PlacedPrime = universe.placedPrimes[i];
       const worldDist = camPos.distanceTo(pp.position);
-      if (worldDist > 110) continue;
+      if (worldDist > 125) continue;
       proj.copy(pp.position).project(camera);
       if (proj.z < -1 || proj.z > 1) continue;
       const sx = (proj.x * 0.5 + 0.5) * w;
       const sy = (-proj.y * 0.5 + 0.5) * h;
       const pxDist = Math.hypot(sx - clientX, sy - clientY);
-      if (pxDist < 22) {
+      if (pxDist < primePickRadius) {
         if (
           !bestPrime ||
           pxDist < bestPrime.pxDist - 2.5 ||
@@ -523,7 +644,7 @@ function pickObjectAtScreenPoint(clientX: number, clientY: number): void {
     }
   }
 
-  if (bestPrime && (!bestMilestone || bestPrime.pxDist < bestMsDist * 0.7)) {
+  if (bestPrime && (!bestMilestone || bestPrime.pxDist < bestMsDist * 0.72)) {
     inspectCatalogPrime(bestPrime.idx);
   } else if (bestMilestone) {
     inspectMilestone(bestMilestone);
@@ -569,15 +690,18 @@ window.addEventListener('keyup', (e) => {
 });
 
 // ============================================================================
-// 6. HUD BUTTONS & LAYER CONTROLS
+// 6. HUD BUTTONS, AUDIO UNLOCK & RESPONSIVE RESIZE
 // ============================================================================
 document.getElementById('btn-zoom-in')!.addEventListener('click', () => {
+  stopTravel();
   cameraRig.zoomByFactor(0.68);
 });
 document.getElementById('btn-zoom-out')!.addEventListener('click', () => {
+  stopTravel();
   cameraRig.zoomByFactor(1.45);
 });
 document.getElementById('btn-zoom-reset')!.addEventListener('click', () => {
+  stopTravel();
   closeInspector();
   cameraRig.resetToInfiniteHorizon();
 });
@@ -590,12 +714,14 @@ function toggleAudioUI(): void {
 }
 btnAudio.addEventListener('click', toggleAudioUI);
 
-// Enable ambient audio by default; seamlessly unlock Web Audio on first user gesture if browser suspends autoplay
+// Enable ambient audio by default; unlock cleanly on first gesture including iOS Safari touchend
 audio.enable();
 const unlockAudioOnce = (): void => {
   audio.resumeIfNeeded();
 };
 window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
+window.addEventListener('touchstart', unlockAudioOnce, { passive: true });
+window.addEventListener('touchend', unlockAudioOnce, { passive: true });
 window.addEventListener('wheel', unlockAudioOnce, { passive: true });
 window.addEventListener('keydown', unlockAudioOnce, { passive: true });
 
@@ -651,26 +777,45 @@ inspNext.addEventListener('click', () => {
 });
 
 document.getElementById('btn-reset-view')!.addEventListener('click', () => {
+  stopTravel();
   closeInspector();
   layersPanel.classList.add('hidden');
   cameraRig.resetToInfiniteHorizon();
 });
 
-window.addEventListener('resize', () => {
+let lastResizeW = initW;
+function handleResize(): void {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  camera.aspect = w / h;
+
+  // Ignore temporary vertical-only shrink when mobile soft keyboard opens for search input
+  if (isTouchDevice && document.activeElement === searchInput && Math.abs(w - lastResizeW) < 4) {
+    return;
+  }
+  lastResizeW = w;
+
+  const aspect = w / Math.max(1, h);
+  camera.fov = getResponsiveFov(aspect);
+  camera.aspect = aspect;
   camera.updateProjectionMatrix();
+  cameraRig.updateAspect(aspect);
+
+  const pr = getTargetPixelRatio();
+  renderer.setPixelRatio(pr);
   renderer.setSize(w, h);
   composer.setSize(w, h);
-  bloomPass.setSize(w, h);
-  const pr = Math.min(window.devicePixelRatio || 1, 2);
-  renderer.setPixelRatio(pr);
+
+  const bScale = isMobileViewport() ? 0.5 : 1.0;
+  bloomPass.setSize(Math.max(1, Math.floor(w * bScale)), Math.max(1, Math.floor(h * bScale)));
+
   traveler.setPixelRatio(pr);
   for (const mat of universe.materials) {
     if (mat.uniforms.uPixelRatio) mat.uniforms.uPixelRatio.value = pr;
   }
-});
+}
+
+window.addEventListener('resize', handleResize);
+window.addEventListener('orientationchange', () => window.setTimeout(handleResize, 120));
 
 // ============================================================================
 // 7. MAIN ANIMATION LOOP
@@ -696,6 +841,8 @@ const travelerProj = new THREE.Vector3();
 
 function animate(): void {
   requestAnimationFrame(animate);
+  if (contextLost) return;
+
   const dt = Math.min(clock.getDelta(), 0.05);
   const elapsed = clock.elapsedTime;
 
@@ -722,7 +869,6 @@ function animate(): void {
     universe.highlightRing.rotation.z = elapsed * 0.8;
   }
 
-  // Update cinematic Prime Traveler & direct C2 spline dolly camera when Travel mode is active
   if (traveler.active) {
     const tf = traveler.update(dt, elapsed, camera);
     if (!tf.active) {
@@ -749,7 +895,7 @@ function animate(): void {
     cameraRig.update(camera, dt);
   }
 
-  const depthFactor = THREE.MathUtils.clamp(1 - cameraRig.radius / HORIZON_RADIUS, 0, 1);
+  const depthFactor = THREE.MathUtils.clamp(1 - cameraRig.radius / cameraRig.horizonRadius, 0, 1);
   audio.update(dt, depthFactor);
 
   const tel = cameraRig.getTelemetry();

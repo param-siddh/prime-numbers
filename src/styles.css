@@ -3,32 +3,43 @@
   --text-primary: #ececf1;
   --text-muted: #98a0b0;
   --text-dim: #646d80;
-  --glass-bg: rgba(8, 10, 16, 0.66);
-  --glass-border: rgba(255, 255, 255, 0.11);
+  --glass-bg: rgba(8, 10, 16, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.12);
   --glass-highlight: rgba(255, 255, 255, 0.05);
   --cyan: #38f9d7;
   --gold: #ffd166;
   --serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
   --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
 }
 
 * {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html,
 body {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
+  position: fixed;
+  inset: 0;
   background: var(--bg);
   color: var(--text-primary);
   font-family: var(--sans);
   -webkit-font-smoothing: antialiased;
   user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
 }
 
 #canvas-root {
@@ -36,6 +47,14 @@ body {
   inset: 0;
   z-index: 0;
   cursor: grab;
+  touch-action: none;
+}
+
+#canvas-root canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
 }
 
 #canvas-root:active {
@@ -89,6 +108,7 @@ body {
   background: rgba(6, 9, 16, 0.64);
   border: 1px solid rgba(255, 255, 255, 0.13);
   backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   transform: translate(-50%, -135%);
 }
 
@@ -102,7 +122,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px 20px;
+  gap: 10px;
+  padding: calc(14px + var(--safe-top)) calc(18px + var(--safe-right)) 10px calc(18px + var(--safe-left));
   pointer-events: none;
 }
 
@@ -111,7 +132,7 @@ body {
 }
 
 .search-box {
-  width: min(340px, calc(100vw - 124px));
+  width: min(340px, calc(100vw - 132px));
   display: flex;
   align-items: center;
   gap: 8px;
@@ -121,6 +142,7 @@ body {
   padding: 4px 4px 4px 14px;
   overflow: hidden;
   backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.48);
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
@@ -141,10 +163,12 @@ body {
   outline: none;
   color: var(--text-primary);
   font-family: var(--sans);
-  font-size: 12.5px;
+  font-size: 13px;
   flex: 1 1 0;
   min-width: 0;
   width: 0;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .search-box input::placeholder {
@@ -174,8 +198,8 @@ body {
 
 .top-actions {
   position: fixed;
-  top: 16px;
-  right: 20px;
+  top: calc(14px + var(--safe-top));
+  right: calc(18px + var(--safe-right));
   display: flex;
   align-items: center;
   gap: 8px;
@@ -185,13 +209,14 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 34px;
+  height: 36px;
   border-radius: 999px;
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
   color: var(--text-muted);
   cursor: pointer;
   backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
 }
 
@@ -207,37 +232,40 @@ body {
 }
 
 .pill-btn.icon-only {
-  width: 34px;
+  width: 36px;
   padding: 0;
 }
 
 /* Minimal Bottom-Left Travel & Scale Dock */
 .bottom-left-dock {
   position: fixed;
-  left: 20px;
-  bottom: 20px;
+  left: calc(18px + var(--safe-left));
+  bottom: calc(18px + var(--safe-bottom));
   z-index: 16;
   display: flex;
   align-items: center;
   gap: 8px;
+  max-width: calc(100vw - 88px - var(--safe-left) - var(--safe-right));
 }
 
 .travel-btn {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  height: 32px;
+  height: 34px;
   padding: 0 14px;
   border-radius: 999px;
-  background: rgba(10, 14, 22, 0.72);
-  border: 1px solid rgba(56, 249, 215, 0.34);
+  background: rgba(10, 14, 22, 0.74);
+  border: 1px solid rgba(56, 249, 215, 0.36);
   color: #e4fffb;
   font-family: var(--sans);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 400;
   letter-spacing: 0.03em;
   cursor: pointer;
+  flex-shrink: 0;
   backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
   transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
@@ -258,14 +286,17 @@ body {
 .telemetry-rail {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 32px;
+  gap: 7px;
+  height: 34px;
   pointer-events: none;
-  padding: 0 12px;
+  padding: 0 11px;
   border-radius: 999px;
-  background: rgba(5, 7, 13, 0.52);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(5, 7, 13, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .traveler-tag {
@@ -285,7 +316,7 @@ body {
 
 .telemetry-value {
   font-size: 11.5px;
-  color: rgba(220, 226, 240, 0.84);
+  color: rgba(220, 226, 240, 0.86);
 }
 
 .telemetry-sep {
@@ -296,8 +327,8 @@ body {
 /* Minimal Floating Zoom Controls (Bottom-Right) */
 .zoom-controls {
   position: fixed;
-  right: 20px;
-  bottom: 20px;
+  right: calc(18px + var(--safe-right));
+  bottom: calc(18px + var(--safe-bottom));
   z-index: 16;
   display: flex;
   flex-direction: column;
@@ -305,19 +336,20 @@ body {
 }
 
 .zoom-btn {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 10px;
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
   color: var(--text-muted);
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 300;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   transition: border-color 0.18s ease, background 0.18s ease, color 0.18s ease;
 }
 
@@ -330,14 +362,16 @@ body {
 /* Floating Glass Panels */
 .glass-panel {
   position: fixed;
-  z-index: 25;
-  background: rgba(7, 9, 15, 0.86);
+  z-index: 28;
+  background: rgba(7, 9, 15, 0.9);
   border: 1px solid var(--glass-border);
   border-radius: 16px;
   backdrop-filter: blur(18px);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.75), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.78), inset 0 1px 0 var(--glass-highlight);
   color: var(--text-primary);
   padding: 18px 20px;
+  touch-action: pan-y;
 }
 
 .panel-header {
@@ -359,10 +393,15 @@ body {
   background: transparent;
   border: none;
   color: var(--text-muted);
-  font-size: 22px;
+  font-size: 24px;
   line-height: 1;
   cursor: pointer;
-  padding: 0 4px;
+  padding: 2px 6px;
+  min-width: 34px;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .close-btn:hover {
@@ -380,9 +419,12 @@ body {
 
 /* Inspector Card */
 .inspector-card {
-  right: 20px;
-  top: 66px;
+  right: calc(18px + var(--safe-right));
+  top: calc(66px + var(--safe-top));
   width: 315px;
+  max-height: calc(100dvh - 140px - var(--safe-top) - var(--safe-bottom));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .insp-value {
@@ -403,7 +445,7 @@ body {
 .insp-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 8px;
   margin-bottom: 12px;
 }
 
@@ -468,9 +510,9 @@ body {
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.12);
   color: var(--text-primary);
-  font-size: 11.5px;
-  padding: 7px 10px;
-  border-radius: 9px;
+  font-size: 12px;
+  padding: 9px 10px;
+  border-radius: 10px;
   cursor: pointer;
   transition: background 0.18s ease, border-color 0.18s ease;
 }
@@ -487,17 +529,19 @@ body {
 
 /* Layers Panel */
 .layers-panel {
-  right: 20px;
-  top: 66px;
-  width: 264px;
+  right: calc(18px + var(--safe-right));
+  top: calc(66px + var(--safe-top));
+  width: min(268px, calc(100vw - 28px));
+  max-height: calc(100dvh - 100px - var(--safe-top) - var(--safe-bottom));
+  overflow-y: auto;
 }
 
 .toggle-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 7px 0;
-  font-size: 12.5px;
+  padding: 9px 0;
+  font-size: 13px;
   color: rgba(235, 239, 248, 0.88);
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   cursor: pointer;
@@ -505,25 +549,28 @@ body {
 
 .toggle-row input {
   accent-color: var(--cyan);
-  width: 15px;
-  height: 15px;
+  width: 17px;
+  height: 17px;
   cursor: pointer;
 }
 
 /* Toast */
 .toast {
   position: fixed;
-  bottom: 20px;
+  bottom: calc(22px + var(--safe-bottom));
   left: 50%;
   transform: translateX(-50%);
   z-index: 30;
-  background: rgba(12, 16, 26, 0.92);
-  border: 1px solid rgba(56, 249, 215, 0.4);
+  max-width: calc(100vw - 32px);
+  text-align: center;
+  background: rgba(12, 16, 26, 0.94);
+  border: 1px solid rgba(56, 249, 215, 0.42);
   color: #e6fffb;
-  padding: 7px 15px;
+  padding: 8px 15px;
   border-radius: 999px;
   font-size: 12px;
   backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.7);
 }
 
@@ -535,20 +582,141 @@ body {
   display: none !important;
 }
 
-@media (max-width: 720px) {
+/* ============================================================================
+   MOBILE & TOUCH RESPONSIVE LAYOUT
+   ============================================================================ */
+@media (max-width: 768px) {
   .top-bar {
-    justify-content: flex-start;
-    padding: 14px 14px;
+    justify-content: space-between;
+    padding: calc(10px + var(--safe-top)) calc(12px + var(--safe-right)) 8px calc(12px + var(--safe-left));
+    gap: 8px;
   }
-  .top-actions {
-    top: 14px;
-    right: 14px;
-  }
-  .inspector-card {
-    right: 12px;
-    left: 12px;
+
+  .search-box {
+    flex: 1 1 auto;
     width: auto;
+    min-width: 0;
+    height: 40px;
+    padding: 4px 5px 4px 13px;
+  }
+
+  /* 16px prevents iOS Safari from auto-zooming the page when focusing the search input */
+  .search-box input {
+    font-size: 16px;
+  }
+
+  .search-box button {
+    width: 32px;
+    height: 32px;
+  }
+
+  .top-actions {
+    position: static;
+    flex-shrink: 0;
+    gap: 6px;
+  }
+
+  .pill-btn.icon-only {
+    width: 40px;
+    height: 40px;
+  }
+
+  .bottom-left-dock {
+    left: calc(12px + var(--safe-left));
+    bottom: calc(14px + var(--safe-bottom));
+    gap: 6px;
+    max-width: calc(100vw - 74px - var(--safe-left) - var(--safe-right));
+  }
+
+  .travel-btn {
+    height: 40px;
+    padding: 0 15px;
+    font-size: 13px;
+  }
+
+  .telemetry-rail {
+    height: 40px;
+    padding: 0 11px;
+  }
+
+  .telemetry-value {
+    font-size: 11px;
+  }
+
+  .zoom-controls {
+    right: calc(12px + var(--safe-right));
+    bottom: calc(14px + var(--safe-bottom));
+    gap: 7px;
+  }
+
+  .zoom-btn {
+    width: 40px;
+    height: 40px;
+    font-size: 20px;
+  }
+
+  /* Clean bottom-sheet Inspector on mobile so 3D spiral stays clearly visible above */
+  .inspector-card {
+    left: calc(10px + var(--safe-left));
+    right: calc(10px + var(--safe-right));
     top: auto;
-    bottom: 66px;
+    bottom: calc(10px + var(--safe-bottom));
+    width: auto;
+    max-height: 46dvh;
+    padding: 15px 16px;
+    border-radius: 18px;
+  }
+
+  .insp-value {
+    font-size: 28px;
+  }
+
+  .insp-subtitle {
+    margin-bottom: 10px;
+  }
+
+  .insp-note {
+    margin-bottom: 11px;
+  }
+
+  .layers-panel {
+    right: calc(12px + var(--safe-right));
+    top: calc(60px + var(--safe-top));
+    width: min(260px, calc(100vw - 24px));
+  }
+
+  /* Move toast below top search bar on mobile so it never collides with Travel/zoom controls */
+  .toast {
+    bottom: auto;
+    top: calc(60px + var(--safe-top));
+    font-size: 12px;
+    border-radius: 14px;
+  }
+
+  .world-label {
+    font-size: 13.5px;
+  }
+
+  .world-label.special {
+    font-size: 15.5px;
+  }
+
+  .world-label.milestone-tag {
+    font-size: 9.5px;
+    padding: 2px 6px;
+  }
+
+  .traveler-tag {
+    font-size: 15.5px;
+  }
+}
+
+@media (max-width: 390px) {
+  .telemetry-rail {
+    padding: 0 8px;
+    gap: 5px;
+  }
+  .telemetry-value {
+    font-size: 10.5px;
   }
 }

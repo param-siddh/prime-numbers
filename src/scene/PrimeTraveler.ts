@@ -183,7 +183,8 @@ export class PrimeTraveler {
   private buildContinuousSplines(
     universe: PrimeUniverseData,
     startCamPos: THREE.Vector3,
-    startCamLook: THREE.Vector3
+    startCamLook: THREE.Vector3,
+    horizonRadius: number
   ): void {
     const tPts: THREE.Vector3[] = [];
     const cPosPts: THREE.Vector3[] = [];
@@ -343,8 +344,8 @@ export class PrimeTraveler {
     // --- PHASE 5: SOARING OUT ON THE INFINITE ARM + SILKY PULLBACK TO INFINITE HORIZON ---
     const horizonEndCam = new THREE.Vector3(
       0,
-      HORIZON_RADIUS * Math.cos(HORIZON_PHI),
-      HORIZON_RADIUS * Math.sin(HORIZON_PHI)
+      horizonRadius * Math.cos(HORIZON_PHI),
+      horizonRadius * Math.sin(HORIZON_PHI)
     );
     const lastMonoCam = cPosPts[cPosPts.length - 1].clone();
     const lastMonoLook = cLookPts[cLookPts.length - 1].clone();
@@ -385,9 +386,10 @@ export class PrimeTraveler {
   public start(
     universe: PrimeUniverseData,
     currentCamPos: THREE.Vector3,
-    currentCamLook: THREE.Vector3
+    currentCamLook: THREE.Vector3,
+    horizonRadius = HORIZON_RADIUS
   ): void {
-    this.buildContinuousSplines(universe, currentCamPos, currentCamLook);
+    this.buildContinuousSplines(universe, currentCamPos, currentCamLook, horizonRadius);
     this.active = true;
     this.progress = 0;
     this.nextWaypointIdx = 0;

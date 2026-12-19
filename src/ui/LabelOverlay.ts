@@ -16,8 +16,8 @@ interface PlacedRect {
 const SPECIAL_PRIMES = new Set([2, 17, 31, 127, 257, 8191, 65537, 131071]);
 
 /**
- * Spatial 3D-to-2D projected label engine with automatic screen-space collision avoidance.
- * Dynamically reveals crisp prime numbers around whichever region of the spiral the user zooms into!
+ * Spatial 3D-to-2D projected label engine with screen-space de-overlapping
+ * and responsive mobile margin / density guards.
  */
 export class LabelOverlay {
   private readonly container: HTMLElement;
@@ -68,8 +68,9 @@ export class LabelOverlay {
     }
 
     const camPos = camera.position;
+    const isNarrow = width <= 768;
 
-    // 1. Dynamic searched-prime cluster labels (always highest priority — works for any arbitrary BigInt prime!)
+    // 1. Dynamic searched-prime cluster labels (highest priority)
     for (const dl of universe.dynamicLabels) {
       const d = camPos.distanceTo(dl.position);
       if (d > 260) continue;
@@ -85,23 +86,28 @@ export class LabelOverlay {
       );
     }
 
-    // 2. Milestone sculpture badges (visible from Infinite Horizon down to mid-close view)
+    // 2. Milestone sculpture badges (compact wording on narrow mobile screens)
     for (const pm of universe.placedMilestones) {
       const dist = camPos.distanceTo(pm.position);
-      const maxD = pm.milestone.sculpture === 'monolith' ? 950 : pm.milestone.sculpture === 'torus' ? 880 : 680;
+      const maxD = pm.milestone.sculpture === 'monolith' ? 1450 : pm.milestone.sculpture === 'torus' ? 1350 : 1050;
       const minD = pm.milestone.sculpture === 'monolith' ? 95 : pm.milestone.sculpture === 'torus' ? 42 : 12;
       if (dist > maxD || dist < minD) continue;
-      const alpha = THREE.MathUtils.clamp((maxD - dist) / 220, 0.55, 0.9);
-      const label =
-        pm.milestone.sculpture === 'monolith'
-          ? `${pm.milestone.name} · 41M digits`
+      const alpha = THREE.MathUtils.clamp((maxD - dist) / 240, 0.55, 0.9);
+      const label = isNarrow
+        ? pm.milestone.sculpture === 'monolith'
+          ? `${pm.milestone.name} · 41M`
           : pm.milestone.sculpture === 'torus'
-          ? `${pm.milestone.name} · 24.8M digits`
-          : `${pm.milestone.name} · ${pm.milestone.digits.toLocaleString()}d`;
+          ? `${pm.milestone.name} · 24.8M`
+          : pm.milestone.name
+        : pm.milestone.sculpture === 'monolith'
+        ? `${pm.milestone.name} · 41M digits`
+        : pm.milestone.sculpture === 'torus'
+        ? `${pm.milestone.name} · 24.8M digits`
+        : `${pm.milestone.name} · ${pm.milestone.digits.toLocaleString()}d`;
       this.place(pm.position, label, 'world-label milestone-tag', alpha, camera, width, height, true);
     }
 
-    // 3. Floating 6-digit substrings along the M136279841 rainbow monolith when zoomed near it
+    // 3. Floating 6-digit substrings along the M136279841 rainbow monolith
     const monoDist = camPos.distanceTo(universe.monolithBase);
     if (monoDist < 220) {
       const baseAlpha = THREE.MathUtils.clamp((210 - monoDist) / 55, 0, 0.94);
@@ -112,9 +118,8 @@ export class LabelOverlay {
       }
     }
 
-    // 4. Dynamic spatial prime labels — reveal real prime numbers around wherever the user zooms!
+    // 4. Dynamic spatial prime labels — reveal real primes around wherever user zooms!
     if (cameraRadius < 185) {
-      // Search radius scales smoothly with zoom altitude
       const searchR = Math.min(64, Math.max(9, cameraRadius * 0.75));
       const searchRSq = searchR * searchR;
       const candidates: { pp: PlacedPrime; score: number; distToTarget: number }[] = [];
@@ -126,14 +131,13 @@ export class LabelOverlay {
         const distToTarget = Math.sqrt(dTargetSq);
         const isSel = selectedPrimeValue !== null && pp.record.value === selectedPrimeValue;
         const isSpec = SPECIAL_PRIMES.has(pp.record.value) || pp.record.bigValue !== undefined;
-        // Prioritize selected prime, special primes, and closest primes to focal target
         const score = isSel ? -1000 : isSpec ? distToTarget * 0.45 : distToTarget;
         candidates.push({ pp, score, distToTarget });
       }
 
       candidates.sort((a, b) => a.score - b.score);
 
-      const maxShown = Math.min(28, candidates.length);
+      const maxShown = Math.min(isNarrow ? 15 : 28, candidates.length);
       for (let i = 0; i < maxShown; i++) {
         const { pp, distToTarget } = candidates[i];
         const isSel = selectedPrimeValue !== null && pp.record.value === selectedPrimeValue;
@@ -174,13 +178,18 @@ export class LabelOverlay {
 
     const sx = (this.proj.x * 0.5 + 0.5) * width;
     const sy = (-this.proj.y * 0.5 + 0.5) * height;
-    if (sx < 44 || sx > width - 44 || sy < 94 || sy > height - 68) return;
+    const isNarrow = width <= 768;
+    const padX = isNarrow ? 34 : 44;
+    const padTop = isNarrow ? 68 : 82;
+    const padBottom = isNarrow ? 68 : 66;
+    if (sx < padX || sx > width - padX || sy < padTop || sy > height - padBottom) return;
 
-    // Avoid bottom-left telemetry card
-    if (sx < 210 && sy > height - 180) return;
+    // Avoid bottom-left dock pill & bottom-right zoom stack
+    if (sx < 200 && sy > height - 74) return;
+    if (sx > width - 70 && sy > height - 165) return;
 
-    const halfW = Math.max(20, text.length * 4.2 + 8);
-    const halfH = 12;
+    const halfW = Math.max(18, text.length * (isNarrow ? 3.8 : 4.2) + 7);
+    const halfH = isNarrow ? 11 : 12;
 
     if (checkOverlap) {
       for (const rect of this.occupied) {

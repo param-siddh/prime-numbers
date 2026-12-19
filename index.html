@@ -2,7 +2,13 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#000000" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Travel Through the Primes</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -25,6 +31,11 @@
         <input
           id="prime-search"
           type="text"
+          inputmode="search"
+          enterkeyhint="search"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
           placeholder="Search any prime..."
           aria-label="Search any prime number and zoom in"
         />
@@ -84,17 +95,17 @@
 
     <!-- Minimal Floating Zoom Controls (Bottom-Right) -->
     <div class="zoom-controls" aria-label="Zoom controls">
-      <button id="btn-zoom-in" class="zoom-btn" title="Zoom in (+)">+</button>
-      <button id="btn-zoom-out" class="zoom-btn" title="Zoom out (-)">&minus;</button>
-      <button id="btn-zoom-reset" class="zoom-btn" title="Reset view (H)">
-        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8">
+      <button id="btn-zoom-in" class="zoom-btn" title="Zoom in (+)" aria-label="Zoom in">+</button>
+      <button id="btn-zoom-out" class="zoom-btn" title="Zoom out (-)" aria-label="Zoom out">&minus;</button>
+      <button id="btn-zoom-reset" class="zoom-btn" title="Reset view (H)" aria-label="Reset view">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8">
           <circle cx="12" cy="12" r="9" />
           <circle cx="12" cy="12" r="2.2" />
         </svg>
       </button>
     </div>
 
-    <!-- Prime Inspector Card (Right Side, only on click/search) -->
+    <!-- Prime Inspector Card (Right Side on desktop, Bottom Sheet on mobile) -->
     <aside id="inspector-card" class="glass-panel inspector-card hidden" aria-live="polite">
       <div class="panel-header">
         <div>
